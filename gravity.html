@@ -1,0 +1,330 @@
+﻿<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>2次元重力運動（アニメーション＋軌跡＋6グラフ）</title>
+<style>
+  body { font-family: sans-serif; }
+  canvas { border: 1px solid #333; margin: 8px 0; }
+
+  #mainLayout {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  #graphsRow {
+    display: flex;
+    gap: 20px;
+  }
+
+  .graphColumn {
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #controls label { margin-right: 15px; }
+</style>
+</head>
+<body>
+
+<h1>2次元重力運動シミュレーション（アニメーション）</h1>
+
+<div id="controls">
+  <label>質量 m [kg]:
+    <input type="number" id="mass" value="1" step="0.1">
+  </label>
+
+  <label>初速度 v0 [m/s]:
+    <input type="number" id="v0" value="15" step="0.5">
+  </label>
+
+  <label>初速の角度 θ [deg]:
+    <input type="number" id="theta" value="45" step="1">
+  </label>
+
+  <label>重力加速度 g [m/s2]:
+    <input type="number" id="g" value="9.8" step="0.1">
+  </label>
+
+  <button id="startBtn">スタート</button>
+</div>
+
+<div id="mainLayout">
+
+  <!-- 上：軌道表示 -->
+  <div>
+    <h3>軌道（x-y 平面）</h3>
+    <canvas id="trajCanvas" width="700" height="300"></canvas>
+  </div>
+
+  <!-- 下：3列 × 2行 -->
+  <div id="graphsRow">
+
+    <div class="graphColumn">
+      <canvas id="xCanvas" width="320" height="120"></canvas>
+      <canvas id="yCanvas" width="320" height="120"></canvas>
+    </div>
+
+    <div class="graphColumn">
+      <canvas id="vxCanvas" width="320" height="120"></canvas>
+      <canvas id="vyCanvas" width="320" height="120"></canvas>
+    </div>
+
+    <div class="graphColumn">
+      <canvas id="kCanvas" width="320" height="120"></canvas>
+      <canvas id="uCanvas" width="320" height="120"></canvas>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+/* ===== Canvas ===== */
+const trajCanvas = document.getElementById('trajCanvas');
+const tctx = trajCanvas.getContext('2d');
+
+const xCanvas  = document.getElementById('xCanvas');
+const xctx     = xCanvas.getContext('2d');
+const yCanvas  = document.getElementById('yCanvas');
+const yctx     = yCanvas.getContext('2d');
+const vxCanvas = document.getElementById('vxCanvas');
+const vxctx    = vxCanvas.getContext('2d');
+const vyCanvas = document.getElementById('vyCanvas');
+const vyctx    = vyCanvas.getContext('2d');
+const kCanvas  = document.getElementById('kCanvas');
+const kctx     = kCanvas.getContext('2d');
+const uCanvas  = document.getElementById('uCanvas');
+const uctx     = uCanvas.getContext('2d');
+
+document.getElementById('startBtn').onclick = () => simulate();
+
+/* ===== グラフ描画 ===== */
+function drawGraph(ctx, canvas, tData, yData, color, label, T, isTop, isBottom) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const left = 60, right = 10, top = 10, bottom = 20;
+  const plotW = w - left - right;
+  const plotH = h - top - bottom;
+
+  const tMin = 0;
+  const tMax = T;
+
+  const yMax = Math.max(...yData, 0.1);
+  const yMin = Math.min(...yData, -0.1);
+
+  function tToX(t) {
+    return left + (t - tMin) / (tMax - tMin) * plotW;
+  }
+  function yToY(y) {
+    return top + (yMax - y) / (yMax - yMin) * plotH;
+  }
+
+  // グリッド
+  ctx.strokeStyle = "#eee";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const x = left + (plotW / 10) * i;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, top + plotH);
+    ctx.stroke();
+  }
+  for (let i = 0; i <= 4; i++) {
+    const y = top + (plotH / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(left + plotW, y);
+    ctx.stroke();
+  }
+
+  // 0ライン
+  if (yMin < 0 && yMax > 0) {
+    const y0 = yToY(0);
+    ctx.strokeStyle = "#000";
+    ctx.beginPath();
+    ctx.moveTo(left, y0);
+    ctx.lineTo(left + plotW, y0);
+    ctx.stroke();
+  }
+
+  // 枠
+  ctx.strokeStyle = "#000";
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(left, top + plotH);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(left + plotW, top);
+  ctx.lineTo(left + plotW, top + plotH);
+  ctx.stroke();
+  if (isTop) {
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(left + plotW, top);
+    ctx.stroke();
+  }
+  if (isBottom) {
+    ctx.beginPath();
+    ctx.moveTo(left, top + plotH);
+    ctx.lineTo(left + plotW, top + plotH);
+    ctx.stroke();
+  }
+
+  // グラフ線
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < tData.length; i++) {
+    const px = tToX(tData[i]);
+    const py = yToY(yData[i]);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // ラベル
+  ctx.fillStyle = color;
+  ctx.font = "14px sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, left - 8, top + plotH / 2);
+}
+
+let maxX = 0;
+let maxY = 0;
+
+/* ===== 軌道アニメーション ===== */
+function drawTrajectoryFrame(xData, yData, frame, xMin, xMax, yMin, yMax) {
+  const w = trajCanvas.width;
+  const h = trajCanvas.height;
+  const margin = 40;
+
+  const plotW = w - 2 * margin;
+  const plotH = h - 2 * margin;
+
+  function xToPx(x) {
+    return margin + (x - xMin) / (xMax - xMin) * plotW;
+  }
+  function yToPy(y) {
+    return h - margin - (y - yMin) / (yMax - yMin) * plotH;
+  }
+
+  // 前フレームを薄く残す（軌跡）
+  tctx.fillStyle = "rgba(255,255,255,0.15)";
+  tctx.fillRect(0, 0, w, h);
+
+  // 枠
+  tctx.strokeStyle = "#000";
+  tctx.strokeRect(margin, margin, plotW, plotH);
+
+  // 軌跡（青）
+  tctx.strokeStyle = "blue";
+  tctx.lineWidth = 2;
+  tctx.beginPath();
+  for (let i = 0; i <= frame; i++) {
+    const px = xToPx(xData[i]);
+    const py = yToPy(yData[i]);
+    if (i === 0) tctx.moveTo(px, py);
+    else tctx.lineTo(px, py);
+  }
+  tctx.stroke();
+
+  // 小球（赤）
+  const px = xToPx(xData[frame]);
+  const py = yToPy(yData[frame]);
+  tctx.fillStyle = "red";
+  tctx.beginPath();
+  tctx.arc(px, py, 6, 0, Math.PI * 2);
+  tctx.fill();
+
+  // ★ 最大値表示（右上）
+  tctx.fillStyle = "black";
+  tctx.font = "16px sans-serif";
+  tctx.textAlign = "right";
+  tctx.fillText(
+    `max x = ${maxX.toFixed(2)}   max y = ${maxY.toFixed(2)}`,
+    trajCanvas.width - 10,
+    20
+  );
+}
+
+/* ===== シミュレーション本体 ===== */
+function simulate() {
+  maxX = 0;
+  maxY = 0;
+  const m = parseFloat(document.getElementById('mass').value);
+  const v0 = parseFloat(document.getElementById('v0').value);
+  const thetaDeg = parseFloat(document.getElementById('theta').value);
+  const g = parseFloat(document.getElementById('g').value);
+
+  const theta = thetaDeg * Math.PI / 180;
+  const v0x = v0 * Math.cos(theta);
+  const v0y = v0 * Math.sin(theta);
+
+  const T = (v0y > 0) ? (2 * v0y / g) : 2;
+  const dt = T / 400;
+
+  const tData = [], xData = [], yData = [], vxData = [], vyData = [], kData = [], uData = [];
+
+
+  let t = 0;
+  while (t <= T + 1e-6) {
+    const x = v0x * t;
+    const y = v0y * t - 0.5 * g * t * t;
+    const vx = v0x;
+    const vy = v0y - g * t;
+
+    const K = 0.5 * m * (vx * vx + vy * vy);
+    const U = m * g * Math.max(y, 0);
+
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y); 
+
+    tData.push(t);
+    xData.push(x);
+    yData.push(Math.max(y, 0));
+    vxData.push(vx);
+    vyData.push(vy);
+    kData.push(K);
+    uData.push(U);
+
+    if (y < 0) break;
+    t += dt;
+  }
+
+  // 軌道スケール用
+  const xMin = 0;
+//  const xMax = Math.max(...xData);
+  const xMax = 100;
+  const yMin = 0;
+  const yMax = Math.max(...yData);
+//  const yMax = 30;
+  let frame = 0;
+
+  function animate() {
+    drawTrajectoryFrame(xData, yData, frame, xMin, xMax, yMin, yMax);
+
+    drawGraph(xctx,  xCanvas,  tData.slice(0, frame+1), xData.slice(0, frame+1),  "blue",   "x(t)",  T, true,  false);
+    drawGraph(yctx,  yCanvas,  tData.slice(0, frame+1), yData.slice(0, frame+1),  "green",  "y(t)",  T, false, true);
+
+    drawGraph(vxctx, vxCanvas, tData.slice(0, frame+1), vxData.slice(0, frame+1), "red",    "vx(t)", T, true,  false);
+    drawGraph(vyctx, vyCanvas, tData.slice(0, frame+1), vyData.slice(0, frame+1), "purple", "vy(t)", T, false, true);
+
+    drawGraph(kctx,  kCanvas,  tData.slice(0, frame+1), kData.slice(0, frame+1),  "orange", "K(t)",  T, true,  false);
+    drawGraph(uctx,  uCanvas,  tData.slice(0, frame+1), uData.slice(0, frame+1),  "black",  "U(t)",  T, false, true);
+
+    frame++;
+    if (frame < xData.length) requestAnimationFrame(animate);
+  }
+
+  animate();
+}
+</script>
+
+</body>
+</html>
