@@ -1,329 +1,419 @@
 ﻿<!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<title>2次元重力運動（アニメーション＋軌跡＋6グラフ）</title>
-<style>
-  body { font-family: sans-serif; }
-  canvas { border: 1px solid #333; margin: 8px 0; }
-
-  #mainLayout {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  #graphsRow {
-    display: flex;
-    gap: 20px;
-  }
-
-  .graphColumn {
-    width: 340px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  #controls label { margin-right: 15px; }
-</style>
+    <meta charset="UTF-8">
+    <title>x-y平面 落下運動（完成版シミュレーション）</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        /* 上段レイアウト */
+        .top-row {
+            display: flex;
+            gap: 20px;
+        }
+        .left-panel {
+            flex: 0 0 250px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .main-anim-panel {
+            flex: 1;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .vector-panel {
+            flex: 0 0 200px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .vector-box {
+            background: white;
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        /* 下段レイアウト：2列×2行のグリッド */
+        .bottom-row {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .graph-box {
+            display: flex;
+            flex-direction: column;
+        }
+        .input-group {
+            margin-bottom: 12px;
+        }
+        .input-group label {
+            display: block;
+            font-size: 13px;
+            margin-bottom: 4px;
+            font-weight: bold;
+        }
+        .input-group input {
+            width: 85%;
+            padding: 6px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        button {
+            flex: 1;
+            padding: 10px;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        #startBtn { background-color: #007bff; }
+        #startBtn:hover { background-color: #0056b3; }
+        #pauseBtn { background-color: #6c757d; }
+        #pauseBtn:hover { background-color: #5a6268; }
+        canvas {
+            border: 1px solid #ddd;
+            background-color: #fafafa;
+        }
+        .results {
+            margin-top: 12px;
+            font-size: 13px;
+            border-top: 1px solid #eee;
+            padding-top: 8px;
+        }
+        h4 {
+            margin: 0 0 8px 0;
+            font-size: 14px;
+            color: #333;
+        }
+    </style>
 </head>
 <body>
 
-<h1>2次元重力運動シミュレーション（アニメーション）</h1>
+<h2 style="text-align: center; margin-bottom: 20px;">x-y平面 落下運動シミュレーション</h2>
 
-<div id="controls">
-  <label>質量 m [kg]:
-    <input type="number" id="mass" value="1" step="0.1">
-  </label>
+<div class="container">
+    <div class="top-row">
+        <div class="left-panel">
+            <div class="input-group">
+                <label>初期位置 x? (m):</label>
+                <input type="number" id="initX" value="0">
+            </div>
+            <div class="input-group">
+                <label>初期位置 y? (m):</label>
+                <input type="number" id="initY" value="0">
+            </div>
+            <div class="input-group">
+                <label>初速度 v? (m/s):</label>
+                <input type="number" id="initV" value="30">
+            </div>
+            <div class="input-group">
+                <label>投射角度 θ (度):</label>
+                <input type="number" id="initAngle" value="45">
+            </div>
+            
+            <div class="btn-group">
+                <button id="startBtn">スタート</button>
+                <button id="pauseBtn" disabled>一時停止</button>
+            </div>
 
-  <label>初速度 v0 [m/s]:
-    <input type="number" id="v0" value="15" step="0.5">
-  </label>
+            <div class="results">
+                <strong>【最高点】</strong><div id="highestPoint"></div><br>
+                <strong>【落下時(y=0)】</strong><div id="landPoint"></div>
+            </div>
+        </div>
 
-  <label>初速の角度 θ [deg]:
-    <input type="number" id="theta" value="45" step="1">
-  </label>
+        <div class="main-anim-panel">
+            <h4>小球の運動 (x-y平面)</h4>
+            <canvas id="simCanvas" width="450" height="380" style="width:100%; height:auto;"></canvas>
+        </div>
 
-  <label>重力加速度 g [m/s2]:
-    <input type="number" id="g" value="9.8" step="0.1">
-  </label>
-
-  <button id="startBtn">スタート</button>
-</div>
-
-<div id="mainLayout">
-
-  <!-- 上：軌道表示 -->
-  <div>
-    <h3>軌道（x-y 平面）</h3>
-    <canvas id="trajCanvas" width="700" height="300"></canvas>
-  </div>
-
-  <!-- 下：3列 × 2行 -->
-  <div id="graphsRow">
-
-    <div class="graphColumn">
-      <canvas id="xCanvas" width="320" height="120"></canvas>
-      <canvas id="yCanvas" width="320" height="120"></canvas>
+        <div class="vector-panel">
+            <div class="vector-box">
+                <h4>速度ベクトル (v)</h4>
+                <canvas id="vVectorCanvas" width="160" height="160" style="width:100%; height:auto;"></canvas>
+            </div>
+            <div class="vector-box">
+                <h4>加速度ベクトル (a)</h4>
+                <canvas id="aVectorCanvas" width="160" height="160" style="width:100%; height:auto;"></canvas>
+            </div>
+        </div>
     </div>
 
-    <div class="graphColumn">
-      <canvas id="vxCanvas" width="320" height="120"></canvas>
-      <canvas id="vyCanvas" width="320" height="120"></canvas>
+    <div class="bottom-row">
+        <div class="graph-box">
+            <h4>v_x - t グラフ</h4>
+            <canvas id="vxtCanvas" width="400" height="150" style="width:100%;"></canvas>
+        </div>
+        <div class="graph-box">
+            <h4>v_y - t グラフ</h4>
+            <canvas id="vytCanvas" width="400" height="150" style="width:100%;"></canvas>
+        </div>
+        <div class="graph-box">
+            <h4>x - t グラフ</h4>
+            <canvas id="xtCanvas" width="400" height="150" style="width:100%;"></canvas>
+        </div>
+        <div class="graph-box">
+            <h4>y - t グラフ</h4>
+            <canvas id="ytCanvas" width="400" height="150" style="width:100%;"></canvas>
+        </div>
     </div>
-
-    <div class="graphColumn">
-      <canvas id="kCanvas" width="320" height="120"></canvas>
-      <canvas id="uCanvas" width="320" height="120"></canvas>
-    </div>
-
-  </div>
-
 </div>
 
 <script>
-/* ===== Canvas ===== */
-const trajCanvas = document.getElementById('trajCanvas');
-const tctx = trajCanvas.getContext('2d');
+    const simCanvas = document.getElementById('simCanvas');
+    const vVectorCanvas = document.getElementById('vVectorCanvas');
+    const aVectorCanvas = document.getElementById('aVectorCanvas');
+    const vxtCanvas = document.getElementById('vxtCanvas');
+    const vytCanvas = document.getElementById('vytCanvas');
+    const xtCanvas = document.getElementById('xtCanvas');
+    const ytCanvas = document.getElementById('ytCanvas');
 
-const xCanvas  = document.getElementById('xCanvas');
-const xctx     = xCanvas.getContext('2d');
-const yCanvas  = document.getElementById('yCanvas');
-const yctx     = yCanvas.getContext('2d');
-const vxCanvas = document.getElementById('vxCanvas');
-const vxctx    = vxCanvas.getContext('2d');
-const vyCanvas = document.getElementById('vyCanvas');
-const vyctx    = vyCanvas.getContext('2d');
-const kCanvas  = document.getElementById('kCanvas');
-const kctx     = kCanvas.getContext('2d');
-const uCanvas  = document.getElementById('uCanvas');
-const uctx     = uCanvas.getContext('2d');
+    const ctxSim = simCanvas.getContext('2d');
+    const ctxVVec = vVectorCanvas.getContext('2d');
+    const ctxAVec = aVectorCanvas.getContext('2d');
+    const ctxVxt = vxtCanvas.getContext('2d');
+    const ctxVyt = vytCanvas.getContext('2d');
+    const ctxXt = xtCanvas.getContext('2d');
+    const ctxYt = ytCanvas.getContext('2d');
 
-document.getElementById('startBtn').onclick = () => simulate();
+    const g = 9.8; 
+    let animationId = null;
+    
+    let elapsedPhysicsTime = 0;
+    let lastFrameTime = 0;
+    let isPaused = false;
 
-/* ===== グラフ描画 ===== */
-function drawGraph(ctx, canvas, tData, yData, color, label, T, isTop, isBottom) {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let x0, y0, v0, angleRad, v0x, v0y;
+    let tMax = 0, t_land = 0;
+    let scaleX = 1, scaleY = 1, maxPhysicsX = 100, maxPhysicsY = 100;
 
-  const w = canvas.width;
-  const h = canvas.height;
-  const left = 60, right = 10, top = 10, bottom = 20;
-  const plotW = w - left - right;
-  const plotH = h - top - bottom;
+    const vecScale = 2.2;
 
-  const tMin = 0;
-  const tMax = T;
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
 
-  const yMax = Math.max(...yData, 0.1);
-  const yMin = Math.min(...yData, -0.1);
+    startBtn.addEventListener('click', startSimulation);
+    pauseBtn.addEventListener('click', togglePause);
 
-  function tToX(t) {
-    return left + (t - tMin) / (tMax - tMin) * plotW;
-  }
-  function yToY(y) {
-    return top + (yMax - y) / (yMax - yMin) * plotH;
-  }
+    function startSimulation() {
+        if (animationId) cancelAnimationFrame(animationId);
 
-  // グリッド
-  ctx.strokeStyle = "#eee";
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 10; i++) {
-    const x = left + (plotW / 10) * i;
-    ctx.beginPath();
-    ctx.moveTo(x, top);
-    ctx.lineTo(x, top + plotH);
-    ctx.stroke();
-  }
-  for (let i = 0; i <= 4; i++) {
-    const y = top + (plotH / 4) * i;
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(left + plotW, y);
-    ctx.stroke();
-  }
+        x0 = parseFloat(document.getElementById('initX').value) || 0;
+        y0 = parseFloat(document.getElementById('initY').value) || 0;
+        v0 = parseFloat(document.getElementById('initV').value) || 0;
+        angleRad = (parseFloat(document.getElementById('initAngle').value) || 0) * Math.PI / 180;
 
-  // 0ライン
-  if (yMin < 0 && yMax > 0) {
-    const y0 = yToY(0);
-    ctx.strokeStyle = "#000";
-    ctx.beginPath();
-    ctx.moveTo(left, y0);
-    ctx.lineTo(left + plotW, y0);
-    ctx.stroke();
-  }
+        v0x = v0 * Math.cos(angleRad);
+        v0y = v0 * Math.sin(angleRad);
 
-  // 枠
-  ctx.strokeStyle = "#000";
-  ctx.beginPath();
-  ctx.moveTo(left, top);
-  ctx.lineTo(left, top + plotH);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(left + plotW, top);
-  ctx.lineTo(left + plotW, top + plotH);
-  ctx.stroke();
-  if (isTop) {
-    ctx.beginPath();
-    ctx.moveTo(left, top);
-    ctx.lineTo(left + plotW, top);
-    ctx.stroke();
-  }
-  if (isBottom) {
-    ctx.beginPath();
-    ctx.moveTo(left, top + plotH);
-    ctx.lineTo(left + plotW, top + plotH);
-    ctx.stroke();
-  }
+        // 微小な丸め誤差を排除
+        if (Math.abs(v0x) < 1e-10) v0x = 0;
 
-  // グラフ線
-  ctx.strokeStyle = color;
-  ctx.beginPath();
-  for (let i = 0; i < tData.length; i++) {
-    const px = tToX(tData[i]);
-    const py = yToY(yData[i]);
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
+        calculateParameters();
+        
+        elapsedPhysicsTime = 0;
+        lastFrameTime = performance.now();
+        isPaused = false;
+        
+        pauseBtn.disabled = false;
+        pauseBtn.textContent = "一時停止";
 
-  // ラベル
-  ctx.fillStyle = color;
-  ctx.font = "14px sans-serif";
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, left - 8, top + plotH / 2);
-}
+        animate();
+    }
 
-let maxX = 0;
-let maxY = 0;
+    function togglePause() {
+        if (isPaused) {
+            isPaused = false;
+            lastFrameTime = performance.now();
+            pauseBtn.textContent = "一時停止";
+            animate();
+        } else {
+            isPaused = true;
+            cancelAnimationFrame(animationId);
+            pauseBtn.textContent = "再開";
+        }
+    }
 
-/* ===== 軌道アニメーション ===== */
-function drawTrajectoryFrame(xData, yData, frame, xMin, xMax, yMin, yMax) {
-  const w = trajCanvas.width;
-  const h = trajCanvas.height;
-  const margin = 40;
+    function calculateParameters() {
+        let t_top = v0y > 0 ? v0y / g : 0;
+        let h_x = x0 + v0x * t_top;
+        let h_y = y0 + (v0y * v0y) / (2 * g);
+        document.getElementById('highestPoint').innerHTML = `(${h_x.toFixed(1)}, ${h_y.toFixed(1)}) m<br>t = ${t_top.toFixed(1)}s`;
 
-  const plotW = w - 2 * margin;
-  const plotH = h - 2 * margin;
+        t_land = (y0 <= 0 && v0y <= 0) ? 0 : (v0y + Math.sqrt(v0y * v0y + 2 * g * y0)) / g;
+        let l_x = x0 + v0x * t_land;
+        let l_vy = v0y - g * t_land;
+        document.getElementById('landPoint').innerHTML = `(${l_x.toFixed(1)}, 0.0) m<br>速度y: ${l_vy.toFixed(1)} m/s`;
 
-  function xToPx(x) {
-    return margin + (x - xMin) / (xMax - xMin) * plotW;
-  }
-  function yToPy(y) {
-    return h - margin - (y - yMin) / (yMax - yMin) * plotH;
-  }
+        tMax = Math.max(4, t_land * 1.15);
 
-  // 前フレームを薄く残す（軌跡）
-  tctx.fillStyle = "rgba(255,255,255,0.15)";
-  tctx.fillRect(0, 0, w, h);
+        maxPhysicsX = Math.max(x0, l_x) * 1.2;
+        maxPhysicsY = Math.max(y0, h_y) * 1.2;
+        
+        if (maxPhysicsX <= 0) maxPhysicsX = 10;
 
-  // 枠
-  tctx.strokeStyle = "#000";
-  tctx.strokeRect(margin, margin, plotW, plotH);
+        scaleX = (simCanvas.width - 60) / maxPhysicsX;
+        scaleY = (simCanvas.height - 60) / maxPhysicsY;
+    }
 
-  // 軌跡（青）
-  tctx.strokeStyle = "blue";
-  tctx.lineWidth = 2;
-  tctx.beginPath();
-  for (let i = 0; i <= frame; i++) {
-    const px = xToPx(xData[i]);
-    const py = yToPy(yData[i]);
-    if (i === 0) tctx.moveTo(px, py);
-    else tctx.lineTo(px, py);
-  }
-  tctx.stroke();
+    function animate() {
+        if (isPaused) return;
 
-  // 小球（赤）
-  const px = xToPx(xData[frame]);
-  const py = yToPy(yData[frame]);
-  tctx.fillStyle = "red";
-  tctx.beginPath();
-  tctx.arc(px, py, 6, 0, Math.PI * 2);
-  tctx.fill();
+        const now = performance.now();
+        const deltaTime = (now - lastFrameTime) / 1000;
+        lastFrameTime = now;
 
-  // ★ 最大値表示（右上）
-  tctx.fillStyle = "black";
-  tctx.font = "16px sans-serif";
-  tctx.textAlign = "right";
-  tctx.fillText(
-    `max x = ${maxX.toFixed(2)}   max y = ${maxY.toFixed(2)}`,
-    trajCanvas.width - 10,
-    20
-  );
-}
+        elapsedPhysicsTime += deltaTime;
 
-/* ===== シミュレーション本体 ===== */
-function simulate() {
-  maxX = 0;
-  maxY = 0;
-  const m = parseFloat(document.getElementById('mass').value);
-  const v0 = parseFloat(document.getElementById('v0').value);
-  const thetaDeg = parseFloat(document.getElementById('theta').value);
-  const g = parseFloat(document.getElementById('g').value);
+        let x = x0 + v0x * elapsedPhysicsTime;
+        let y = y0 + v0y * elapsedPhysicsTime - 0.5 * g * elapsedPhysicsTime * elapsedPhysicsTime;
 
-  const theta = thetaDeg * Math.PI / 180;
-  const v0x = v0 * Math.cos(theta);
-  const v0y = v0 * Math.sin(theta);
+        if (y < 0 && elapsedPhysicsTime > 0) {
+            draw(x0 + v0x * t_land, 0, t_land);
+            pauseBtn.disabled = true;
+            return; 
+        }
 
-  const T = (v0y > 0) ? (2 * v0y / g) : 2;
-  const dt = T / 400;
+        draw(x, y, elapsedPhysicsTime);
+        animationId = requestAnimationFrame(animate);
+    }
 
-  const tData = [], xData = [], yData = [], vxData = [], vyData = [], kData = [], uData = [];
+    function drawArrow(ctx, fx, fy, tx, ty, color, width = 2) {
+        const head = 8;
+        const calcAngle = Math.atan2(ty - fy, tx - fx);
+        ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width;
+        ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.beginPath(); ctx.fillStyle = color; ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - head * Math.cos(calcAngle - Math.PI/6), ty - head * Math.sin(calcAngle - Math.PI/6));
+        ctx.lineTo(tx - head * Math.cos(calcAngle + Math.PI/6), ty - head * Math.sin(calcAngle + Math.PI/6));
+        ctx.fill();
+    }
 
+    function draw(curX, curY, curT) {
+        ctxSim.clearRect(0,0,simCanvas.width,simCanvas.height);
+        ctxVVec.clearRect(0,0,vVectorCanvas.width,vVectorCanvas.height);
+        ctxAVec.clearRect(0,0,aVectorCanvas.width,aVectorCanvas.height);
+        ctxVxt.clearRect(0,0,vxtCanvas.width,vxtCanvas.height);
+        ctxVyt.clearRect(0,0,vytCanvas.width,vytCanvas.height);
+        ctxXt.clearRect(0,0,xtCanvas.width,xtCanvas.height);
+        ctxYt.clearRect(0,0,ytCanvas.width,ytCanvas.height);
 
-  let t = 0;
-  while (t <= T + 1e-6) {
-    const x = v0x * t;
-    const y = v0y * t - 0.5 * g * t * t;
-    const vx = v0x;
-    const vy = v0y - g * t;
+        const curVx = v0x;
+        const curVy = v0y - g * curT;
 
-    const K = 0.5 * m * (vx * vx + vy * vy);
-    const U = m * g * Math.max(y, 0);
+        const oX = 50, oY = simCanvas.height - 40;
+        ctxSim.strokeStyle = '#aaa';
+        ctxSim.beginPath(); ctxSim.moveTo(oX, 20); ctxSim.lineTo(oX, oY); ctxSim.lineTo(simCanvas.width-20, oY); ctxSim.stroke();
+        
+        ctxSim.beginPath(); ctxSim.strokeStyle = 'rgba(0,123,255,0.2)'; ctxSim.lineWidth = 2;
+        for (let dt = 0; dt <= curT; dt += 0.04) {
+            ctxSim.lineTo(oX + (x0 + v0x*dt)*scaleX, oY - (y0 + v0y*dt - 0.5*g*dt*dt)*scaleY);
+        }
+        ctxSim.stroke();
 
-    maxX = Math.max(maxX, x);
-    maxY = Math.max(maxY, y); 
+        ctxSim.beginPath(); ctxSim.arc(oX + curX*scaleX, oY - curY*scaleY, 10, 0, Math.PI*2);
+        ctxSim.fillStyle = '#333'; ctxSim.fill(); ctxSim.strokeStyle = '#fff'; ctxSim.stroke();
+        
+        ctxSim.fillStyle = '#555'; ctxSim.font = '12px sans-serif';
+        ctxSim.fillText(`t = ${curT.toFixed(2)} s`, oX+15, 35);
+        ctxSim.fillText(`x = ${curX.toFixed(1)} m`, oX+15, 55);
+        ctxSim.fillText(`y = ${curY.toFixed(1)} m`, oX+15, 75);
 
-    tData.push(t);
-    xData.push(x);
-    yData.push(Math.max(y, 0));
-    vxData.push(vx);
-    vyData.push(vy);
-    kData.push(K);
-    uData.push(U);
+        // --- 速度ベクトル枠 ---
+        const vMidX = vVectorCanvas.width / 2;
+        const vMidY = vVectorCanvas.height / 2 + 20;
+        ctxVVec.beginPath(); ctxVVec.arc(vMidX, vMidY, 5, 0, Math.PI*2); ctxVVec.fillStyle = '#333'; ctxVVec.fill();
+        
+        const vxLen = curVx * vecScale;
+        const vyLen = curVy * vecScale;
+        
+        if(vxLen !== 0) drawArrow(ctxVVec, vMidX, vMidY, vMidX + vxLen, vMidY, '#2ed573', 2);
+        if(vyLen !== 0) drawArrow(ctxVVec, vMidX, vMidY, vMidX, vMidY - vyLen, '#1e90ff', 2);
+        if(vxLen !== 0 || vyLen !== 0) drawArrow(ctxVVec, vMidX, vMidY, vMidX + vxLen, vMidY - vyLen, '#ffa500', 3);
 
-    if (y < 0) break;
-    t += dt;
-  }
+        ctxVVec.fillStyle = '#333'; ctxVVec.font = '11px sans-serif';
+        ctxVVec.fillText(`vx: ${curVx.toFixed(1)} m/s`, 10, 20);
+        ctxVVec.fillText(`vy: ${curVy.toFixed(1)} m/s`, 10, 35);
 
-  // 軌道スケール用
-  const xMin = 0;
-//  const xMax = Math.max(...xData);
-  const xMax = 100;
-  const yMin = 0;
-  const yMax = Math.max(...yData);
-//  const yMax = 30;
-  let frame = 0;
+        // --- 加速度ベクトル枠 ---
+        const aMidX = aVectorCanvas.width / 2;
+        const aMidY = aVectorCanvas.height / 2 - 20;
+        ctxAVec.beginPath(); ctxAVec.arc(aMidX, aMidY, 5, 0, Math.PI*2); ctxAVec.fillStyle = '#333'; ctxAVec.fill();
+        drawArrow(ctxAVec, aMidX, aMidY, aMidX, aMidY + (g * vecScale * 1.5), '#ff4757', 3);
+        
+        ctxAVec.fillStyle = '#333'; ctxAVec.font = '11px sans-serif';
+        ctxAVec.fillText(`ax: 0.0 m/s2`, 10, 20);
+        ctxAVec.fillText(`ay: -9.8 m/s2`, 10, 35);
 
-  function animate() {
-    drawTrajectoryFrame(xData, yData, frame, xMin, xMax, yMin, yMax);
+        // --- 下段4連グラフ ---
+        drawGraphAxes(ctxVxt, vxtCanvas.width, vxtCanvas.height, 't', 'vx');
+        plotGraph(ctxVxt, vxtCanvas.width, vxtCanvas.height, curT, tMax, (dt) => v0x, Math.max(10, v0x*1.3), '#2ed573');
 
-    drawGraph(xctx,  xCanvas,  tData.slice(0, frame+1), xData.slice(0, frame+1),  "blue",   "x(t)",  T, true,  false);
-    drawGraph(yctx,  yCanvas,  tData.slice(0, frame+1), yData.slice(0, frame+1),  "green",  "y(t)",  T, false, true);
+        drawGraphAxes(ctxVyt, vytCanvas.width, vytCanvas.height, 't', 'vy');
+        plotGraph(ctxVyt, vytCanvas.width, vytCanvas.height, curT, tMax, (dt) => v0y - g*dt, Math.max(20, Math.abs(v0y)*1.3), '#1e90ff', true);
 
-    drawGraph(vxctx, vxCanvas, tData.slice(0, frame+1), vxData.slice(0, frame+1), "red",    "vx(t)", T, true,  false);
-    drawGraph(vyctx, vyCanvas, tData.slice(0, frame+1), vyData.slice(0, frame+1), "purple", "vy(t)", T, false, true);
+        drawGraphAxes(ctxXt, xtCanvas.width, xtCanvas.height, 't', 'x');
+        plotGraph(ctxXt, xtCanvas.width, xtCanvas.height, curT, tMax, (dt) => x0 + v0x*dt, maxPhysicsX, '#9b59b6');
 
-    drawGraph(kctx,  kCanvas,  tData.slice(0, frame+1), kData.slice(0, frame+1),  "orange", "K(t)",  T, true,  false);
-    drawGraph(uctx,  uCanvas,  tData.slice(0, frame+1), uData.slice(0, frame+1),  "black",  "U(t)",  T, false, true);
+        drawGraphAxes(ctxYt, ytCanvas.width, ytCanvas.height, 't', 'y');
+        plotGraph(ctxYt, ytCanvas.width, ytCanvas.height, curT, tMax, (dt) => y0 + v0y*dt - 0.5*g*dt*dt, maxPhysicsY, '#ff4757');
+    }
 
-    frame++;
-    if (frame < xData.length) requestAnimationFrame(animate);
-  }
+    function drawGraphAxes(ctx, w, h, xLabel, yLabel) {
+        ctx.beginPath(); ctx.strokeStyle = '#ccc';
+        ctx.moveTo(35, 10); ctx.lineTo(35, h - 25); ctx.lineTo(w - 10, h - 25); ctx.stroke();
+        ctx.fillStyle = '#777'; ctx.font = '10px sans-serif';
+        ctx.fillText(xLabel, w - 20, h - 10); ctx.fillText(yLabel, 8, 15);
+    }
 
-  animate();
-}
+    function plotGraph(ctx, w, h, curT, maxT, calcFunc, maxVal, color, centerZero = false) {
+        const gX = 35, gY = h - 25;
+        const gW = w - 45, gH = h - 35;
+        
+        if (centerZero) {
+            ctx.beginPath(); ctx.strokeStyle = '#eee';
+            ctx.moveTo(gX, gY - gH/2); ctx.lineTo(gX + gW, gY - gH/2);
+            ctx.stroke();
+        }
+
+        ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2;
+        for (let dt = 0; dt <= curT; dt += 0.05) {
+            let val = calcFunc(dt);
+            let px = gX + (dt / maxT) * gW;
+            let py = centerZero ? (gY - gH/2) - (val / maxVal) * (gH/2) : gY - (val / maxVal) * gH;
+            if (dt === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+    }
+
+    calculateParameters();
+    draw(x0, y0, 0);
 </script>
 
 </body>
